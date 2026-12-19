@@ -31,8 +31,8 @@ from .config import FPR, RESULTS, SEED
 from .labels import load
 from .text import _HOMOGLYPHS  # reverse for attack
 
-BEAM, DEPTH, ROUNDS = 4, 3, 3
-N_TARGETS = 400  # per half
+BEAM, DEPTH, ROUNDS = 4, 2, 3
+N_TARGETS = 120  # per half (kept small so the synthetic smoke run finishes in minutes)
 DETECTOR = "ens"
 TIER_NAMES = ["T1 cosmetic", "T2 encode", "T3 paraphrase", "T4 restructure", "T5 optimize"]
 TIER_PRICE = [0, 1, 5, 3, 50]  # effort/cost units per *new* tier used
