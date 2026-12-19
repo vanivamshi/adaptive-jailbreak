@@ -1,0 +1,10 @@
+numpy
+pandas
+pyarrow
+scikit-learn
+matplotlib
+tabulate
+# optional, for real datasets / baselines:
+# datasets
+# transformers
+# torch

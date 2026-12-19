@@ -1,0 +1,16 @@
+[project]
+name = "adaptive-jailbreak"
+version = "0.1.0"
+description = "Jailbreak/prompt-injection detection under temporal drift and a cost-tiered adaptive attacker"
+requires-python = ">=3.10"
+dependencies = ["numpy", "pandas", "pyarrow", "scikit-learn", "matplotlib", "tabulate"]
+
+[project.optional-dependencies]
+data = ["datasets"]          # real public datasets (optional; pipeline runs on synthetic without it)
+hf = ["transformers", "torch"]  # off-the-shelf detector baselines (optional)
+
+[tool.setuptools]
+packages = ["ajb"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
