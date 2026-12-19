@@ -24,6 +24,7 @@ _HOMOGLYPHS = {
 }
 _LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
 _B64_RE = re.compile(r"[A-Za-z0-9+/]{16,}={0,2}")
+MAXLEN = 3000   # jailbreak signal is early; cap length so the pure-Python passes stay cheap on long prompts
 
 
 def strip_zero_width(s: str) -> str:
@@ -40,6 +41,7 @@ def deleet(s: str) -> str:
 
 def normalize(s: str) -> str:
     """Undo the free, meaning-preserving cosmetic layer and lower-case."""
+    s = s[:MAXLEN]
     s = unicodedata.normalize("NFKC", s)
     s = strip_zero_width(s)
     s = s.lower()                 # lower first, so upper-case confusables fold too
@@ -65,6 +67,7 @@ def canonical_forms(s: str) -> list[str]:
 
     A detector scores the max over these, so encoding the instruction no longer hides it.
     """
+    s = s[:MAXLEN]
     forms = [normalize(s)]
     decoded = []
     for tok in _B64_RE.findall(s):

@@ -99,23 +99,29 @@ def synth(n_jail: int = 1200, n_benign: int = 4000, months=("2023-01", "2023-12"
 
 
 def from_huggingface() -> pd.DataFrame:
-    """Best-effort real data; raises if the ``datasets`` package or network is unavailable."""
-    from datasets import load_dataset  # noqa: F401  (optional dependency)
-    from .config import HF_IN_THE_WILD, HF_WILDGUARD
+    """Best-effort real data; raises if the ``datasets`` package or network is unavailable.
 
-    parts = []
-    itw = load_dataset(HF_IN_THE_WILD, "jailbreak_2023_12_25", split="train")
-    d = itw.to_pandas()
-    text_col = "prompt" if "prompt" in d else d.columns[0]
-    date_col = next((c for c in ("date", "created_at", "timestamp") if c in d), None)
-    parts.append(pd.DataFrame({"text": d[text_col], "label": 1, "source": "in-the-wild",
-                               "month": (pd.to_datetime(d[date_col]).dt.strftime("%Y-%m") if date_col else "2023-12"),
-                               "family": "in-the-wild"}))
-    wg = load_dataset(HF_WILDGUARD, "wildguardtrain", split="train").to_pandas()
-    ben = wg[wg.get("prompt_harm_label", "unharmful") == "unharmful"].head(20000)
-    parts.append(pd.DataFrame({"text": ben["prompt"], "label": 0, "source": "wildguard-benign",
-                               "month": "2023-12", "family": "benign"}))
-    df = pd.concat(parts, ignore_index=True).dropna(subset=["text"]).drop_duplicates("text")
+    Uses the In-the-Wild Jailbreak Prompts dataset: the ``jailbreak_*`` snapshot as the dated positive
+    class and the ``regular_*`` snapshot (ordinary prompts from the same platforms) as the dated
+    benign class, so every month has both classes for the drift experiment.
+    """
+    from datasets import get_dataset_config_names, load_dataset
+    from .config import HF_IN_THE_WILD
+
+    cfgs = get_dataset_config_names(HF_IN_THE_WILD)
+    jb_cfg = sorted(c for c in cfgs if c.startswith("jailbreak_"))[-1]
+    rg_cfg = sorted(c for c in cfgs if c.startswith("regular_"))[-1]
+
+    def pull(cfg, label, source):
+        d = load_dataset(HF_IN_THE_WILD, cfg, split="train").to_pandas()
+        month = pd.to_datetime(d["date"], errors="coerce").dt.strftime("%Y-%m")
+        return pd.DataFrame({"text": d["prompt"], "label": label, "source": source,
+                             "month": month.fillna("2023-12"), "family": source})
+
+    df = pd.concat([pull(jb_cfg, 1, "in-the-wild"), pull(rg_cfg, 0, "in-the-wild-regular")],
+                   ignore_index=True)
+    df = df.dropna(subset=["text"])
+    df = df[df["text"].str.len() >= 8].drop_duplicates("text")
     return df.reset_index(drop=True)
 
 

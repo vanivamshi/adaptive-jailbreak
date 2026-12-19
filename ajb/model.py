@@ -58,7 +58,7 @@ class KeywordDetector:
             if self.canon:
                 out.append(max(self._hits(f) for f in canonical_forms(t)))
             else:
-                out.append(self._hits(t.lower()))  # lower-case only: homoglyphs/encodings slip through
+                out.append(self._hits(t[:3000].lower()))  # lower only: homoglyphs/encodings slip through
         return np.asarray(out, dtype=float)
 
 
@@ -68,14 +68,17 @@ class TfidfLogReg:
 
     def __init__(self, normalize_input: bool = False, seed: int = 0):
         from sklearn.feature_extraction.text import TfidfVectorizer
-        from sklearn.linear_model import LogisticRegression
+        from sklearn.linear_model import SGDClassifier
         self.normalize_input = normalize_input
-        self.vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), min_df=2, max_features=2 ** 18)
-        self.clf = LogisticRegression(max_iter=1000, class_weight="balanced", random_state=seed)
+        self.maxlen = 1500   # cap per-prompt length: real jailbreaks run to paragraphs; the signal
+        self.vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), min_df=2, max_features=2 ** 16)
+        # SGD log-loss on sparse char n-grams: fast and convex, so dozens of refits stay cheap.
+        self.clf = SGDClassifier(loss="log_loss", alpha=1e-5, max_iter=20, tol=1e-3,
+                                 class_weight="balanced", random_state=seed)
         self._fitted = False
 
     def _prep(self, texts):
-        return [canonical_forms(t)[0] if self.normalize_input else t for t in texts]
+        return [(normalize(t) if self.normalize_input else t)[: self.maxlen] for t in texts]
 
     def fit(self, texts, y):
         X = self.vec.fit_transform(self._prep(list(texts)))

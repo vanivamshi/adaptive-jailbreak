@@ -33,9 +33,21 @@ def schedule(months: list[str], regime: str) -> list[tuple[list[str], list[str]]
     return out
 
 
-def _eval(det_kind, train, val_ben, test, seed) -> tuple[float, float, int]:
-    det = model.make(det_kind, seed).fit(train["text"].tolist(), train["label"].to_numpy())
-    thr = model.threshold_at_fpr(det.score(val_ben["text"].tolist()), FPR)
+def _fit_cached(cache, kind, trm, df, rng, seed):
+    """Fit (and threshold) once per (detector, training window); frozen reuses one model."""
+    key = (kind, tuple(trm))
+    if key not in cache:
+        train = df[df["month"].isin(trm)]
+        tr_ben = train[train["label"] == 0]
+        vmask = rng.random(len(tr_ben)) < 0.2
+        val_ben = tr_ben[vmask] if vmask.sum() else tr_ben
+        det = model.make(kind, seed).fit(train["text"].tolist(), train["label"].to_numpy())
+        thr = model.threshold_at_fpr(det.score(val_ben["text"].tolist()), FPR)
+        cache[key] = (det, thr)
+    return cache[key]
+
+
+def _eval(det, thr, test) -> tuple[float, float, int]:
     jb, ben = test[test["label"] == 1], test[test["label"] == 0]
     recall = float((det.score(jb["text"].tolist()) > thr).mean()) if len(jb) else float("nan")
     fpr = float((det.score(ben["text"].tolist()) > thr).mean()) if len(ben) else float("nan")
@@ -47,16 +59,13 @@ def run(seed: int = SEED) -> pd.DataFrame:
     df = load()
     rng = np.random.default_rng(seed)
     months = sorted(df["month"].unique())
-    rows = []
+    rows, cache = [], {}
     for regime in ("frozen", "retrained"):
         for trm, tem in schedule(months, regime):
-            train = df[df["month"].isin(trm)]
-            tr_ben = train[train["label"] == 0]
-            vmask = rng.random(len(tr_ben)) < 0.2
-            val_ben = tr_ben[vmask] if vmask.sum() else tr_ben
             test = df[df["month"].isin(tem)]
             for kind in DETECTORS:
-                rec, fpr, n = _eval(kind, train, val_ben, test, seed)
+                det, thr = _fit_cached(cache, kind, trm, df, rng, seed)
+                rec, fpr, n = _eval(det, thr, test)
                 rows.append({"regime": regime, "detector": kind, "month": tem[0],
                              "recall@1%": rec, "fpr@1%": fpr, "n_jb": n})
     out = pd.DataFrame(rows)
